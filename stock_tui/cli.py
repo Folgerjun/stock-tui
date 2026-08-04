@@ -6,7 +6,7 @@ import sys
 
 from rich.console import Console
 
-from .data import StockDataError, fetch_kline, fetch_snapshot
+from .data import StockDataError, fetch_kline, fetch_snapshot, resolve_code
 from .display import render_kline, render_snapshot
 
 console = Console()
@@ -17,7 +17,10 @@ def build_parser() -> argparse.ArgumentParser:
         prog="stock-tui",
         description="在终端查看 A 股 K 线图、市盈率、成交量等基本信息（数据来源：东方财富，via AKShare）。",
     )
-    parser.add_argument("code", help="股票代码，如 600519、000001，可带 sh/sz 前缀")
+    parser.add_argument(
+        "code",
+        help="股票代码（如 600519、000001，可带 sh/sz 前缀）或股票中文名称（如 贵州茅台、茅台）",
+    )
     parser.add_argument("-d", "--days", type=int, default=90, help="展示最近 N 个交易日的K线，默认 90")
     parser.add_argument(
         "--adjust",
@@ -33,10 +36,11 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         with console.status(f"[bold green]正在获取 {args.code} 的行情数据..."):
-            snap = fetch_snapshot(args.code)
+            code = resolve_code(args.code)
+            snap = fetch_snapshot(code)
             df = None
             if not args.no_chart:
-                df = fetch_kline(args.code, days=args.days, adjust=args.adjust)
+                df = fetch_kline(code, days=args.days, adjust=args.adjust)
     except StockDataError as exc:
         console.print(f"[bold red]错误：[/bold red]{exc}")
         return 1

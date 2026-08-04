@@ -4,7 +4,9 @@ from __future__ import annotations
 import datetime as _dt
 import contextlib
 import io
+import json
 import os
+import re
 import time
 from dataclasses import dataclass
 from typing import Callable, TypeVar
@@ -83,6 +85,65 @@ def _to_xueqiu_symbol(code: str) -> str:
     else:
         exch = "SZ"
     return f"{exch}{code}"
+
+
+_CACHE_DIR = os.path.join(os.path.expanduser("~"), ".cache", "stock-tui")
+_CACHE_FILE = os.path.join(_CACHE_DIR, "stock_names.json")
+_CACHE_TTL = 24 * 3600  # 股票代码-名称对照表缓存有效期：1 天
+
+_CODE_RE = re.compile(r"^(sh|sz|bj)?\d{6}$", re.IGNORECASE)
+
+
+def _load_name_map() -> dict[str, str]:
+    """加载全市场股票「代码-名称」对照表，优先读取本地缓存以避免每次调用都全量抓取。"""
+    try:
+        if os.path.exists(_CACHE_FILE) and time.time() - os.path.getmtime(_CACHE_FILE) < _CACHE_TTL:
+            with open(_CACHE_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+    except (OSError, ValueError):
+        pass
+
+    try:
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+            df = _retry(lambda: ak.stock_info_a_code_name())
+    except Exception as exc:  # noqa: BLE001
+        raise StockDataError(f"获取股票代码-名称对照表失败：{exc}") from exc
+
+    mapping = dict(zip(df["code"].astype(str), df["name"].astype(str)))
+    try:
+        os.makedirs(_CACHE_DIR, exist_ok=True)
+        with open(_CACHE_FILE, "w", encoding="utf-8") as f:
+            json.dump(mapping, f, ensure_ascii=False)
+    except OSError:
+        pass  # 缓存写入失败不影响功能，下次调用会重新抓取
+    return mapping
+
+
+def resolve_code(query: str) -> str:
+    """将用户输入解析为标准的 6 位股票代码。
+
+    支持两种输入方式：
+    - 股票代码：如 600519、000001，可带 sh/sz/bj 前缀；
+    - 股票中文名称：支持全称或部分名称，如「贵州茅台」「茅台」。
+    """
+    query = query.strip()
+    if _CODE_RE.match(query):
+        return _normalize_code(query)
+
+    name_map = _load_name_map()
+
+    exact = [code for code, name in name_map.items() if name == query]
+    if len(exact) == 1:
+        return exact[0]
+
+    fuzzy = [(code, name) for code, name in name_map.items() if query in name]
+    if len(fuzzy) == 1:
+        return fuzzy[0][0]
+    if len(fuzzy) > 1:
+        candidates = "、".join(f"{name}({code})" for code, name in fuzzy[:10])
+        raise StockDataError(f"找到多个匹配「{query}」的股票，请输入更精确的名称或直接使用股票代码：{candidates}")
+
+    raise StockDataError(f"未找到名称包含「{query}」的股票，请确认名称是否正确，或改用股票代码（如 600519）。")
 
 
 def fetch_snapshot(code: str) -> StockSnapshot:
