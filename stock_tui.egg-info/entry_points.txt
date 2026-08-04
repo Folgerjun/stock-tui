@@ -1,0 +1,2 @@
+[console_scripts]
+stock-tui = stock_tui.cli:main

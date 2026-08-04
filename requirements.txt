@@ -1,0 +1,4 @@
+akshare>=1.14.0
+pandas>=2.0.0
+plotext>=5.2.8
+rich>=13.7.0
