@@ -1,9 +1,0 @@
-Metadata-Version: 2.4
-Name: stock-tui
-Version: 0.1.0
-Summary: 在终端查看 A 股 K 线图、市盈率、成交量等基本信息
-Requires-Python: >=3.9
-Requires-Dist: akshare>=1.14.0
-Requires-Dist: pandas>=2.0.0
-Requires-Dist: plotext>=5.2.8
-Requires-Dist: rich>=13.7.0

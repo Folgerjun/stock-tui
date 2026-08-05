@@ -32,6 +32,12 @@ python3 -m venv .venv
 .\.venv\Scripts\stock-tui 600519
 ```
 
+从旧版本升级时请使用：
+
+```powershell
+.\.venv\Scripts\pip install --upgrade .
+```
+
 ## 使用
 
 ```powershell

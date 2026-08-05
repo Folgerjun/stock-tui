@@ -8,6 +8,7 @@ import json
 import os
 import re
 import time
+import unicodedata
 from dataclasses import dataclass
 from typing import Callable, TypeVar
 
@@ -94,6 +95,11 @@ _CACHE_TTL = 24 * 3600  # 股票代码-名称对照表缓存有效期：1 天
 _CODE_RE = re.compile(r"^(sh|sz|bj)?\d{6}$", re.IGNORECASE)
 
 
+def _normalize_name(name: object) -> str:
+    """统一用户输入和数据源中的名称格式，兼容全角字符及大小写差异。"""
+    return unicodedata.normalize("NFKC", str(name)).strip().casefold()
+
+
 def _load_name_map() -> dict[str, str]:
     """加载全市场股票「代码-名称」对照表，优先读取本地缓存以避免每次调用都全量抓取。"""
     try:
@@ -109,7 +115,10 @@ def _load_name_map() -> dict[str, str]:
     except Exception as exc:  # noqa: BLE001
         raise StockDataError(f"获取股票代码-名称对照表失败：{exc}") from exc
 
-    mapping = dict(zip(df["code"].astype(str), df["name"].astype(str)))
+    mapping = {
+        str(code).strip().zfill(6): str(name).strip()
+        for code, name in zip(df["code"], df["name"])
+    }
     try:
         os.makedirs(_CACHE_DIR, exist_ok=True)
         with open(_CACHE_FILE, "w", encoding="utf-8") as f:
@@ -127,16 +136,23 @@ def resolve_code(query: str) -> str:
     - 股票中文名称：支持全称或部分名称，如「贵州茅台」「茅台」。
     """
     query = query.strip()
+    if not query:
+        raise StockDataError("股票代码或名称不能为空。")
     if _CODE_RE.match(query):
         return _normalize_code(query)
 
     name_map = _load_name_map()
+    normalized_query = _normalize_name(query)
 
-    exact = [code for code, name in name_map.items() if name == query]
+    exact = [code for code, name in name_map.items() if _normalize_name(name) == normalized_query]
     if len(exact) == 1:
         return exact[0]
 
-    fuzzy = [(code, name) for code, name in name_map.items() if query in name]
+    fuzzy = [
+        (code, name)
+        for code, name in name_map.items()
+        if normalized_query in _normalize_name(name)
+    ]
     if len(fuzzy) == 1:
         return fuzzy[0][0]
     if len(fuzzy) > 1:

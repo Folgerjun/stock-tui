@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stock-tui"
-version = "0.1.0"
+version = "0.2.0"
 description = "在终端查看 A 股 K 线图、市盈率、成交量等基本信息"
 requires-python = ">=3.9"
 dependencies = [
