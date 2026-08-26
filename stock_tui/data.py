@@ -162,6 +162,35 @@ def resolve_code(query: str) -> str:
     raise StockDataError(f"未找到名称包含「{query}」的股票，请确认名称是否正确，或改用股票代码（如 600519）。")
 
 
+_XQ_TOKEN_URL = "https://xueqiu.com/hq"
+_XQ_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/120.0 Safari/537.36"
+)
+# 进程内缓存获取到的 xq_a_token，避免每次快照请求都额外访问雪球主页
+_xq_token_cache: str | None = None
+
+
+def _get_xq_token(force_refresh: bool = False) -> str | None:
+    """获取有效的雪球 xq_a_token。
+
+    雪球行情接口要求携带有效的 xq_a_token，AKShare 内置的 token 会过期失效
+    （上游返回 400016 要求重新登录）。这里通过访问雪球公开页面动态换取一个新鲜
+    token，并在进程内缓存复用。
+    """
+    global _xq_token_cache
+    if _xq_token_cache and not force_refresh:
+        return _xq_token_cache
+    try:
+        session = requests.Session()
+        session.headers.update({"User-Agent": _XQ_UA})
+        _retry(lambda: session.get(_XQ_TOKEN_URL, timeout=15))
+        _xq_token_cache = session.cookies.get("xq_a_token")
+    except requests.RequestException:
+        _xq_token_cache = None
+    return _xq_token_cache
+
+
 def fetch_snapshot(code: str) -> StockSnapshot:
     """获取单只股票的实时快照信息（价格、涨跌幅、市盈率、市净率、成交量等）。
 
@@ -169,8 +198,9 @@ def fetch_snapshot(code: str) -> StockSnapshot:
     """
     symbol = _normalize_code(code)
     xq_symbol = _to_xueqiu_symbol(code)
+    token = _get_xq_token()
     try:
-        df = _retry(lambda: ak.stock_individual_spot_xq(symbol=xq_symbol))
+        df = _retry(lambda: ak.stock_individual_spot_xq(symbol=xq_symbol, token=token))
     except requests.RequestException as exc:
         raise StockDataError(f"获取行情快照失败，网络连接不稳定：{exc}") from exc
     except Exception as exc:  # noqa: BLE001
