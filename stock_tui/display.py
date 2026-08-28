@@ -44,26 +44,33 @@ def render_snapshot(snap: StockSnapshot) -> None:
 def render_kline(df: pd.DataFrame, code: str, name: str = "") -> None:
     """在终端绘制 K 线图（蜡烛图）与成交量柱状图。"""
     dates = df["date"].dt.strftime("%d/%m/%Y").tolist()
-    data = {
-        "Open": df["open"].tolist(),
-        "Close": df["close"].tolist(),
-        "High": df["high"].tolist(),
-        "Low": df["low"].tolist(),
+    candle_data = {
+        "date": dates,
+        "open": df["open"].tolist(),
+        "close": df["close"].tolist(),
+        "high": df["high"].tolist(),
+        "low": df["low"].tolist(),
     }
 
-    plt.clf()
-    plt.date_form("d/m/Y")
-    plt.plotsize(100, 40)
-    plt.subplots(2, 1)
+    plt.figure.clear()
+    plt.figure.plot_size(100, 40)
+    plt.figure.subplots(2, 1)
 
-    plt.subplot(1, 1)
-    plt.candlestick(dates, data)
-    plt.title(f"{name} ({code}) 日K线")
+    # K 线子图
+    ax1 = plt.figure.subplot(1, 1)
+    ax1.date().activate()
+    ax1.draw(ax1.candlestick(candle_data))
+    ax1.title(f"{name} ({code}) 日K线")
 
-    plt.subplot(2, 1)
+    # 成交量子图
+    ax2 = plt.figure.subplot(2, 1)
+    ax2.date().activate()
     volume = df["volume"].tolist()
-    colors = ["red" if c >= o else "green" for o, c in zip(df["open"], df["close"])]
-    plt.bar(dates, volume, color=colors)
-    plt.title("成交量（股）")
+    markers = [
+        plt.marker("full", "red") if c >= o else plt.marker("full", "green")
+        for o, c in zip(df["open"], df["close"])
+    ]
+    ax2.draw(ax2.bar(dates, volume, marker=markers))
+    ax2.title("成交量（股）")
 
-    plt.show()
+    plt.figure.show()
