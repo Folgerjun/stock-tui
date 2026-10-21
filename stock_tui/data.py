@@ -14,7 +14,7 @@ from typing import Callable, TypeVar
 
 import akshare as ak
 import pandas as pd
-import requests
+import curl_cffi
 
 # 数据源（东方财富/雪球/腾讯）均为国内站点，无需经过（可能不稳定的）代理直连即可访问；
 # 显式绕过系统代理可避免因代理波动导致的 ProxyError/连接被重置问题。
@@ -175,18 +175,20 @@ def _get_xq_token(force_refresh: bool = False) -> str | None:
     """获取有效的雪球 xq_a_token。
 
     雪球行情接口要求携带有效的 xq_a_token，AKShare 内置的 token 会过期失效
-    （上游返回 400016 要求重新登录）。这里通过访问雪球公开页面动态换取一个新鲜
-    token，并在进程内缓存复用。
+    （上游返回 400016 要求重新登录）。这里通过 curl_cffi 模拟真实 Chrome
+    访问雪球公开页面动态换取一个新鲜 token，并在进程内缓存复用。
     """
     global _xq_token_cache
     if _xq_token_cache and not force_refresh:
         return _xq_token_cache
     try:
-        session = requests.Session()
-        session.headers.update({"User-Agent": _XQ_UA})
-        _retry(lambda: session.get(_XQ_TOKEN_URL, timeout=15))
-        _xq_token_cache = session.cookies.get("xq_a_token")
-    except requests.RequestException:
+        resp = _retry(
+            lambda: curl_cffi.requests.get(
+                _XQ_TOKEN_URL, timeout=15, impersonate="chrome124"
+            )
+        )
+        _xq_token_cache = resp.cookies.get("xq_a_token")
+    except Exception:
         _xq_token_cache = None
     return _xq_token_cache
 
